@@ -451,6 +451,26 @@ export default function Home() {
     }
   }
 
+  async function deleteStockHistory(historyId: string) {
+    if (!supabase || !historyProduct) return;
+    if (!confirm("এই Stock History entry-টি স্থায়ীভাবে Delete করতে চান? এটি শুধু History থেকে মুছবে; বর্তমান Stock Quantity পরিবর্তন করবে না।")) return;
+
+    setHistoryError("");
+    const { error } = await supabase
+      .from("product_stock_history")
+      .delete()
+      .eq("id", historyId)
+      .eq("product_id", historyProduct.id);
+
+    if (error) {
+      setHistoryError("History Delete করা যায়নি: " + error.message + " — Supabase RLS policy পরীক্ষা করুন।");
+      return;
+    }
+
+    setStockHistory(current => current.filter(row => row.id !== historyId));
+    setNotice("Stock History entry Delete হয়েছে। বর্তমান Stock অপরিবর্তিত আছে।");
+  }
+
   async function deleteRecord(type: "product" | "order" | "expense", id: string) {
     if (!supabase || !confirm("এই তথ্যটি Delete করতে চান?")) return;
     setError(""); setNotice("");
@@ -911,7 +931,7 @@ export default function Home() {
                                   stockHistory.length === 0 ? <div className="empty-state">এই পণ্যের কোনো Stock History পাওয়া যায়নি। SQL চালানোর আগের পরিবর্তনের রেকর্ড স্বয়ংক্রিয়ভাবে তৈরি হবে না।</div> :
                                   <div className="table-scroll">
                                     <table>
-                                      <thead><tr><th>Date & Time</th><th>বিবরণ</th><th>আগের Stock</th><th>পরিবর্তন</th><th>পরের Stock</th></tr></thead>
+                                      <thead><tr><th>Date & Time</th><th>বিবরণ</th><th>আগের Stock</th><th>পরিবর্তন</th><th>পরের Stock</th><th>Actions</th></tr></thead>
                                       <tbody>{stockHistory.map((h: any) => (
                                         <tr key={h.id}>
                                           <td>{new Date(h.changed_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</td>
@@ -921,6 +941,16 @@ export default function Home() {
                                             {Number(h.quantity_change) > 0 ? "+" : ""}{Number(h.quantity_change || 0)} পিস
                                           </td>
                                           <td><b>{Number(h.new_quantity || 0)} পিস</b></td>
+                                          <td>
+                                            <button
+                                              type="button"
+                                              className="icon-btn"
+                                              title="এই History entry Delete করুন"
+                                              aria-label="Delete stock history entry"
+                                              onClick={() => void deleteStockHistory(h.id)}
+                                              style={{ color: "#dc2626" }}
+                                            ><Trash2 size={15}/></button>
+                                          </td>
                                         </tr>
                                       ))}</tbody>
                                     </table>
