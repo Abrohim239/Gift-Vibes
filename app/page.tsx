@@ -7,10 +7,11 @@ import AdsManager from "@/components/AdsManager";
 import BusinessAnalytics from "@/components/BusinessAnalytics";
 import ContentManager from "@/components/ContentManager";
 import BudgetPlanner from "@/components/BudgetPlanner";
+import BusinessAdvisor from "@/components/BusinessAdvisor";
 import {
   LayoutDashboard, Package, ShoppingBag, Wallet, RefreshCw, Plus,
   Menu, X, ArrowUpRight, AlertCircle, Download, LogOut, TrendingUp, Pencil, Trash2,
-  TrendingDown, CalendarDays, History, Megaphone, FileText, PiggyBank
+  TrendingDown, CalendarDays, History, Megaphone, FileText, PiggyBank, Bot
 } from "lucide-react";
 
 type Product = {
@@ -82,7 +83,8 @@ export default function Home() {
     { name: "Ads Manager", icon: Megaphone },
     { name: "Business Analytics", icon: TrendingUp },
     { name: "Content Manager", icon: FileText },
-    { name: "Budget Planner", icon: PiggyBank }
+    { name: "Budget Planner", icon: PiggyBank },
+    { name: "AI Business Advisor", icon: Bot }
   ];
 
   const load = useCallback(async () => {
@@ -765,6 +767,7 @@ export default function Home() {
         {tab === "Business Analytics" && <div className="content"><BusinessAnalytics /></div>}
         {tab === "Content Manager" && <div className="content"><ContentManager /></div>}
         {tab === "Budget Planner" && <div className="content"><BudgetPlanner /></div>}
+        {tab === "AI Business Advisor" && <div className="content"><BusinessAdvisor /></div>}
 
         {["Products & Stock", "Orders", "Expenses"].includes(tab) && (
           <div className="content">
