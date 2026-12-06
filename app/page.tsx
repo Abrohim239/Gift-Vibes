@@ -5,10 +5,11 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, supabaseReady } from "@/lib/supabase";
 import AdsManager from "@/components/AdsManager";
 import BusinessAnalytics from "@/components/BusinessAnalytics";
+import ContentManager from "@/components/ContentManager";
 import {
   LayoutDashboard, Package, ShoppingBag, Wallet, RefreshCw, Plus,
   Menu, X, ArrowUpRight, AlertCircle, Download, LogOut, TrendingUp, Pencil, Trash2,
-  TrendingDown, CalendarDays, History, Megaphone
+  TrendingDown, CalendarDays, History, Megaphone, FileText
 } from "lucide-react";
 
 type Product = {
@@ -78,7 +79,8 @@ export default function Home() {
     { name: "Orders", icon: ShoppingBag },
     { name: "Expenses", icon: Wallet },
     { name: "Ads Manager", icon: Megaphone },
-    { name: "Business Analytics", icon: TrendingUp }
+    { name: "Business Analytics", icon: TrendingUp },
+    { name: "Content Manager", icon: FileText }
   ];
 
   const load = useCallback(async () => {
@@ -759,6 +761,7 @@ export default function Home() {
 
         {tab === "Ads Manager" && <div className="content"><AdsManager /></div>}
         {tab === "Business Analytics" && <div className="content"><BusinessAnalytics /></div>}
+        {tab === "Content Manager" && <div className="content"><ContentManager /></div>}
 
         {["Products & Stock", "Orders", "Expenses"].includes(tab) && (
           <div className="content">
