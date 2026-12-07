@@ -93,4 +93,4 @@ export default function ContentManager() {
     const { error } = await supabase.from("content_posts").insert({
       platform: postForm.platform, post_type: postForm.post_type, title: postForm.title.trim(),
       content_url: postForm.content_url || null, content_pillar: postForm.content_pillar || null,
-      published_at: postForm.published_at ? `${postForm.published_at}T12:00:00+06:00` : null,
+      published_at: postForm.published_at ? postForm.published_at + "T12:00:00+06:00" : null,
