@@ -26,6 +26,7 @@ export default function ContentManager() {
   const [showPost, setShowPost] = useState(false);
   const [showMetric, setShowMetric] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -42,6 +43,40 @@ export default function ContentManager() {
     setBusy(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
+
+  async function syncFacebook() {
+    if (!supabase) return;
+    setSyncBusy(true); setError(""); setNotice("");
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session?.access_token) {
+        setError("Facebook Sync করতে Admin হিসেবে Login করতে হবে।");
+        return;
+      }
+      const response = await fetch("/api/facebook-sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${sessionData.session.access_token}`,
+        },
+        body: JSON.stringify({ limit: 25 }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result?.error || "Facebook Sync সম্পন্ন হয়নি।");
+        return;
+      }
+      const warningText = Array.isArray(result.warnings) && result.warnings.length
+        ? ` কিছু পোস্টের Insights পাওয়া যায়নি: ${result.warnings.slice(0, 2).join(" | ")}`
+        : "";
+      setNotice(`Facebook Sync সম্পন্ন: ${result.imported}টি নতুন পোস্ট, ${result.updated}টি আপডেট, ${result.metricsSaved}টি Metrics সংরক্ষিত হয়েছে।${warningText}`);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || "Facebook Sync-এ সমস্যা হয়েছে।");
+    } finally {
+      setSyncBusy(false);
+    }
+  }
 
   const monthMetrics = useMemo(() => metrics.filter(x => (x.metric_date || "").slice(0, 7) === month), [metrics, month]);
   const totals = useMemo(() => monthMetrics.reduce((a, x) => ({
@@ -91,7 +126,7 @@ export default function ContentManager() {
   const updateMetric = (key: keyof typeof emptyMetric, value: string) => setMetricForm(old => ({ ...old, [key]: value }));
 
   return <>
-    <div className="section-heading"><div><h3><FileText size={18}/> Content Manager</h3><p>Facebook পোস্ট, Reels ও কনটেন্টের ফলাফল সংরক্ষণ ও বিশ্লেষণ করুন</p></div><div className="row-actions"><input type="month" value={month} onChange={e => setMonth(e.target.value)} style={inputStyle}/><button className="btn secondary" onClick={() => void load()} disabled={busy}><RefreshCw size={15}/> Refresh</button></div></div>
+    <div className="section-heading"><div><h3><FileText size={18}/> Content Manager</h3><p>Facebook পোস্ট, Reels ও কনটেন্টের ফলাফল সংরক্ষণ ও বিশ্লেষণ করুন</p></div><div className="row-actions"><input type="month" value={month} onChange={e => setMonth(e.target.value)} style={inputStyle}/><button className="btn secondary" onClick={() => void syncFacebook()} disabled={busy || syncBusy}><RefreshCw size={15}/> {syncBusy ? "Syncing..." : "Sync Facebook"}</button><button className="btn secondary" onClick={() => void load()} disabled={busy || syncBusy}><RefreshCw size={15}/> Refresh</button></div></div>
     {error && <div className="alert error">{error}</div>}{notice && <div className="notice">{notice}</div>}
     <div className="stats-grid">
       {stat("Published Content", String(posts.filter(p => p.status === "published").length), "মোট Published content", <FileText size={18}/>)}
@@ -128,6 +163,6 @@ export default function ContentManager() {
     <div className="panel"><div className="panel-title"><div><h3>Content Library</h3><p>{posts.length}টি কনটেন্ট রেকর্ড</p></div></div>
       {!posts.length ? <div className="empty-state">এখনো কোনো কনটেন্ট যোগ করা হয়নি। Add Content দিয়ে শুরু করুন।</div> : <div className="table-wrap"><table><thead><tr><th>Content</th><th>Platform / Type</th><th>Pillar</th><th>Published</th><th>Status</th><th>Metrics</th><th>Action</th></tr></thead><tbody>{posts.map(p => { const pm = metrics.filter(m => m.post_id === p.id); const reach = pm.reduce((a,m) => a + Number(m.reach || 0), 0); return <tr key={p.id}><td><strong>{p.title}</strong>{p.content_url && <div><a href={p.content_url} target="_blank" rel="noreferrer">Open content</a></div>}</td><td>{p.platform} / {p.post_type}</td><td>{p.content_pillar || "—"}</td><td>{p.published_at ? new Date(p.published_at).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka" }) : "—"}</td><td><span className="status">{p.status}</span></td><td>{pm.length} report(s), {reach.toLocaleString()} reach</td><td><button className="btn danger small" onClick={() => void deletePost(p.id)} disabled={busy}><Trash2 size={14}/></button></td></tr>; })}</tbody></table></div>}
     </div>
-    <p style={{ color: "#777", fontSize: 12, marginTop: 12 }}>Metrics আপাতত Manual Entry। CSV Import ও Meta API সংযোগ পরবর্তী ধাপে যোগ করা হবে।</p>
+    <p style={{ color: "#777", fontSize: 12, marginTop: 12 }}>Facebook Sync বাটনে ক্লিক করলে Meta থেকে সাম্প্রতিক ২৫টি পোস্ট এবং API-তে উপলব্ধ মৌলিক Metrics আনা হবে। Reach আলাদাভাবে পাওয়া না গেলে ০ রাখা হবে; Impressions ফিল্ডে post_media_view সংরক্ষিত হয়। Manual Entry আগের মতোই চালু আছে।</p>
   </>;
 }
