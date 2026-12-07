@@ -19,6 +19,7 @@ export default function BusinessAdvisor() {
   const [expenses, setExpenses] = useState<Expense[]>([]); const [ads, setAds] = useState<Ad[]>([]);
   const [posts, setPosts] = useState<PostMetric[]>([]); const [goal, setGoal] = useState<any>(null);
   const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false); const [aiResult, setAiResult] = useState("");
   const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [history, setHistory] = useState<any[]>([]);
 
   const load = useCallback(async () => {
@@ -72,6 +73,24 @@ export default function BusinessAdvisor() {
     return { sales, productCost, overhead, discount, delivery, adSpend, adSales, adOrders, messages, contentReach, engagement, profitBeforeAds, netAfterAds, returnRate, roas, target, budget, targetPct, delivered: delivered.length, returned: returned.length, orderCount: orders.length, tips, summary };
   }, [orders, items, expenses, ads, posts, goal]);
 
+  const runRealAI = async () => {
+    if (!supabase) return;
+    setAiLoading(true); setError(""); setNotice(""); setAiResult("");
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session?.access_token) throw new Error("Admin session পাওয়া যায়নি। আবার Login করো।");
+      const response = await fetch("/api/ai-advisor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionData.session.access_token}` },
+        body: JSON.stringify({ month, metrics: { ...analysis, tips: analysis.tips } }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "AI analysis করা যায়নি।");
+      setAiResult(result.analysis || "AI কোনো বিশ্লেষণ ফেরত দেয়নি।");
+    } catch (err: any) { setError(err.message || "AI analysis-এ সমস্যা হয়েছে।"); }
+    finally { setAiLoading(false); }
+  };
+
   const saveReport = async () => {
     if (!supabase) return; setSaving(true); setError(""); setNotice("");
     const { error: saveError } = await supabase.from("advisor_reports").insert({ report_type: "monthly", period_start: `${month}-01`, period_end: `${nextMonth(month)}-01`, summary: analysis.summary, metrics: { ...analysis, tips: undefined }, recommendations: analysis.tips, data_quality_notes: ["এই রিপোর্ট Supabase-এ থাকা অর্ডার, খরচ, Ads ও Content metrics থেকে নিয়মভিত্তিকভাবে তৈরি।", "Ads-attributed sales কেবল Ads Manager-এ প্রবেশ করানো attribution data; এটি মোট delivered sales-এর সমান নয়।", "অর্ডার item cost বা attribution fields অনুপস্থিত থাকলে লাভ ও ROAS আংশিক হতে পারে."] });
@@ -86,6 +105,11 @@ export default function BusinessAdvisor() {
     </div>
     {error && <div className="alert error">{error}</div>}{notice && <div className="alert success">{notice}</div>}
     {loading ? <div className="panel" style={{ padding: 24 }}>Business data বিশ্লেষণ হচ্ছে...</div> : <>
+      <div className="panel" style={{ padding: 18, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div><b style={{ display: "flex", alignItems: "center", gap: 8 }}><Bot size={18} /> Real AI Analysis</b><p style={{ margin: "5px 0 0", color: "#64748b", fontSize: 13 }}>OpenAI API দিয়ে এই মাসের ব্যবসার ডেটা বিশ্লেষণ করো। প্রতিবার বাটনে চাপলে API usage হতে পারে।</p></div>
+        <button className="btn" onClick={() => void runRealAI()} disabled={aiLoading || loading}><Sparkles size={15} /> {aiLoading ? "AI বিশ্লেষণ করছে..." : "Run Real AI Analysis"}</button>
+      </div>
+      {aiResult && <div className="panel" style={{ padding: 18 }}><h3 style={{ marginTop: 0, display: "flex", gap: 8, alignItems: "center" }}><Sparkles size={18} /> AI Recommendations</h3><div style={{ whiteSpace: "pre-wrap", lineHeight: 1.8 }}>{aiResult}</div><p style={{ color: "#64748b", fontSize: 12, marginBottom: 0 }}>AI-এর পরামর্শ সিদ্ধান্ত নেওয়ার সহায়ক; অর্ডার, খরচ ও attribution ডেটা যাচাই করে সিদ্ধান্ত নাও।</p></div>}
       <div className="panel" style={{ padding: 18 }}><div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}><Sparkles size={19} /><b>Business Summary</b></div><p style={{ margin: 0, lineHeight: 1.8 }}>{analysis.summary}</p><p style={{ color: "#64748b", fontSize: 12, marginBottom: 0 }}>এটি বর্তমান ডেটার ওপর ভিত্তি করে নিয়মভিত্তিক বিশ্লেষণ; external AI model বা Meta API থেকে live তথ্য আনা হচ্ছে না।</p></div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(175px,1fr))", gap: 12 }}>
         {[{ label: "Delivered Sales", value: money(analysis.sales), icon: TrendingUp }, { label: "Estimated Profit after Ads", value: money(analysis.netAfterAds), icon: Target }, { label: "Ads Spend", value: money(analysis.adSpend), icon: Bot }, { label: "Ads ROAS", value: `${analysis.roas.toFixed(2)}x`, icon: TrendingUp }, { label: "Return Rate", value: `${analysis.returnRate.toFixed(1)}%`, icon: AlertTriangle }, { label: "Sales Target Progress", value: `${analysis.targetPct.toFixed(1)}%`, icon: CheckCircle2 }].map(c => <div key={c.label} className="stat-card" style={{ padding: 16 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{c.label}</span><c.icon size={18} /></div><strong style={{ display: "block", fontSize: 21, marginTop: 12 }}>{c.value}</strong></div>)}
