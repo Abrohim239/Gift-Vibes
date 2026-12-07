@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   Plus, RefreshCw, Megaphone, MousePointerClick,
-  MessageCircle, ShoppingBag, TrendingUp, Download
+  MessageCircle, ShoppingBag, TrendingUp
 } from "lucide-react";
 
 type Campaign = {
@@ -88,14 +88,17 @@ type Metric = {
 };
 
 const today = () =>
-  new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
+  new Date().toLocaleDateString("en-CA", {
+    timeZone: "Asia/Dhaka",
+  });
 
 const money = (n: number) =>
   "৳" + Number(n || 0).toLocaleString("en-BD", {
     maximumFractionDigits: 2,
   });
 
-const num = (n: number) => Number(n || 0).toLocaleString("en-BD");
+const num = (n: number) =>
+  Number(n || 0).toLocaleString("en-BD");
 
 const emptyCampaign = {
   campaign_name: "",
@@ -153,10 +156,13 @@ export default function AdsManager() {
       const [c, s, a, m] = await Promise.all([
         supabase.from("ads_campaigns").select("*")
           .order("created_at", { ascending: false }),
+
         supabase.from("ads_ad_sets").select("*")
           .order("created_at", { ascending: false }),
+
         supabase.from("ads_ads").select("*")
           .order("created_at", { ascending: false }),
+
         supabase.from("ad_daily_metrics").select("*")
           .order("report_date", { ascending: false }),
       ]);
@@ -172,7 +178,9 @@ export default function AdsManager() {
         setMetrics((m.data || []) as Metric[]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ডেটা লোড হয়নি।");
+      setError(
+        err instanceof Error ? err.message : "ডেটা লোড হয়নি।"
+      );
     } finally {
       setBusy(false);
     }
@@ -197,7 +205,9 @@ export default function AdsManager() {
       const token = sessionData.session?.access_token;
 
       if (sessionError || !token) {
-        throw new Error("Admin session পাওয়া যায়নি। আবার Login করো।");
+        throw new Error(
+          "Admin session পাওয়া যায়নি। আবার Login করো।"
+        );
       }
 
       const response = await fetch("/api/facebook-ads-sync", {
@@ -214,7 +224,9 @@ export default function AdsManager() {
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.error || "Ads Sync সফল হয়নি।");
+        throw new Error(
+          result.error || "Ads Sync সফল হয়নি।"
+        );
       }
 
       await load();
@@ -225,18 +237,26 @@ export default function AdsManager() {
 
       if (result.warnings?.length) {
         setError(
-          "কিছু তথ্য Sync হয়নি: " + result.warnings.slice(0, 3).join(" | ")
+          "কিছু তথ্য Sync হয়নি: " +
+          result.warnings.slice(0, 3).join(" | ")
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ads Sync ব্যর্থ হয়েছে।");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Ads Sync ব্যর্থ হয়েছে।"
+      );
     } finally {
       setSyncing(false);
     }
   }
 
   const monthMetrics = useMemo(
-    () => metrics.filter(x => (x.report_date || "").slice(0, 7) === month),
+    () =>
+      metrics.filter(
+        x => (x.report_date || "").slice(0, 7) === month
+      ),
     [metrics, month]
   );
 
@@ -254,16 +274,27 @@ export default function AdsManager() {
           purchases: a.purchases + Number(x.purchases || 0),
         }),
         {
-          spend: 0, impressions: 0, reach: 0, clicks: 0,
-          messages: 0, orders: 0, sales: 0, purchases: 0,
+          spend: 0,
+          impressions: 0,
+          reach: 0,
+          clicks: 0,
+          messages: 0,
+          orders: 0,
+          sales: 0,
+          purchases: 0,
         }
       ),
     [monthMetrics]
   );
 
-  const roas = total.spend > 0 ? total.sales / total.spend : 0;
-  const costPerMessage = total.messages > 0 ? total.spend / total.messages : 0;
-  const costPerOrder = total.orders > 0 ? total.spend / total.orders : 0;
+  const roas =
+    total.spend > 0 ? total.sales / total.spend : 0;
+
+  const costPerMessage =
+    total.messages > 0 ? total.spend / total.messages : 0;
+
+  const costPerOrder =
+    total.orders > 0 ? total.spend / total.orders : 0;
 
   async function addCampaign(e: React.FormEvent) {
     e.preventDefault();
@@ -273,15 +304,17 @@ export default function AdsManager() {
     setError("");
     setNotice("");
 
-    const { error } = await supabase.from("ads_campaigns").insert({
-      platform: "Meta",
-      campaign_name: campaignForm.campaign_name.trim(),
-      objective: campaignForm.objective,
-      start_date: campaignForm.start_date || null,
-      daily_budget: Number(campaignForm.daily_budget || 0),
-      status: campaignForm.status,
-      notes: campaignForm.notes || null,
-    });
+    const { error } = await supabase
+      .from("ads_campaigns")
+      .insert({
+        platform: "Meta",
+        campaign_name: campaignForm.campaign_name.trim(),
+        objective: campaignForm.objective,
+        start_date: campaignForm.start_date || null,
+        daily_budget: Number(campaignForm.daily_budget || 0),
+        status: campaignForm.status,
+        notes: campaignForm.notes || null,
+      });
 
     if (error) {
       setError(error.message);
@@ -299,29 +332,34 @@ export default function AdsManager() {
     e.preventDefault();
     if (!supabase) return;
 
-    const campaign = campaigns.find(c => c.id === metricForm.campaign_id);
+    const campaign = campaigns.find(
+      c => c.id === metricForm.campaign_id
+    );
 
     setBusy(true);
     setError("");
     setNotice("");
 
-    const { error } = await supabase.from("ad_daily_metrics").insert({
-      campaign_id: metricForm.campaign_id || null,
-      campaign_name_snapshot: campaign?.campaign_name || "Manual entry",
-      report_date: metricForm.report_date,
-      source: "manual",
-      spend: Number(metricForm.spend || 0),
-      impressions: Number(metricForm.impressions || 0),
-      reach: Number(metricForm.reach || 0),
-      clicks: Number(metricForm.clicks || 0),
-      link_clicks: Number(metricForm.link_clicks || 0),
-      messages: Number(metricForm.messages || 0),
-      leads: Number(metricForm.leads || 0),
-      attributed_orders: Number(metricForm.attributed_orders || 0),
-      attributed_sales: Number(metricForm.attributed_sales || 0),
-      purchases: Number(metricForm.purchases || 0),
-      notes: metricForm.notes || null,
-    });
+    const { error } = await supabase
+      .from("ad_daily_metrics")
+      .insert({
+        campaign_id: metricForm.campaign_id || null,
+        campaign_name_snapshot:
+          campaign?.campaign_name || "Manual entry",
+        report_date: metricForm.report_date,
+        source: "manual",
+        spend: Number(metricForm.spend || 0),
+        impressions: Number(metricForm.impressions || 0),
+        reach: Number(metricForm.reach || 0),
+        clicks: Number(metricForm.clicks || 0),
+        link_clicks: Number(metricForm.link_clicks || 0),
+        messages: Number(metricForm.messages || 0),
+        leads: Number(metricForm.leads || 0),
+        attributed_orders: Number(metricForm.attributed_orders || 0),
+        attributed_sales: Number(metricForm.attributed_sales || 0),
+        purchases: Number(metricForm.purchases || 0),
+        notes: metricForm.notes || null,
+      });
 
     if (error) {
       setError(error.message);
@@ -395,7 +433,9 @@ export default function AdsManager() {
     <>
       <div className="section-heading">
         <div>
-          <h3><Megaphone size={18} /> Ads Manager</h3>
+          <h3>
+            <Megaphone size={18} /> Ads Manager
+          </h3>
           <p>Facebook/Meta Campaign, Ad Set ও Ad রিপোর্ট</p>
         </div>
 
@@ -422,28 +462,74 @@ export default function AdsManager() {
             {syncing ? "Sync হচ্ছে..." : "Sync Ads Data"}
           </button>
 
-          <button className="btn secondary" onClick={() => void load()} disabled={busy}>
+          <button
+            className="btn secondary"
+            onClick={() => void load()}
+            disabled={busy}
+          >
             <RefreshCw size={15} /> Refresh
           </button>
         </div>
       </div>
 
       <p className="footnote">
-        Ad Account: 1904278717231977 · Manual Sync · নির্বাচিত Date Range অনুযায়ী Meta রিপোর্ট
+        Ad Account: 1904278717231977 · Manual Sync ·
+        নির্বাচিত Date Range অনুযায়ী Meta রিপোর্ট
       </p>
 
-      {error && <div className="alert error">{error}</div>}
-      {notice && <div className="notice">{notice}</div>}
+      {error && (
+        <div className="alert error">{error}</div>
+      )}
+
+      {notice && (
+        <div className="notice">{notice}</div>
+      )}
 
       <div className="stats-grid">
-        {stat("Manual Ad Spend", money(total.spend), `${month} manual entries`, <TrendingUp size={18} />)}
-        {stat("Attributed Sales", money(total.sales), "Manual attributed sales", <ShoppingBag size={18} />)}
-        {stat("ROAS", `${roas.toFixed(2)}x`, "Manual attributed sales ÷ spend", <TrendingUp size={18} />)}
-        {stat("Messages", num(total.messages), `প্রতি Message ${money(costPerMessage)}`, <MessageCircle size={18} />)}
-        {stat("Attributed Orders", num(total.orders), `প্রতি Order ${money(costPerOrder)}`, <ShoppingBag size={18} />)}
-        {stat("Clicks", num(total.clicks), `${num(total.impressions)} impressions`, <MousePointerClick size={18} />)}
+        {stat(
+          "Manual Ad Spend",
+          money(total.spend),
+          `${month} manual entries`,
+          <TrendingUp size={18} />
+        )}
+
+        {stat(
+          "Attributed Sales",
+          money(total.sales),
+          "Manual attributed sales",
+          <ShoppingBag size={18} />
+        )}
+
+        {stat(
+          "ROAS",
+          `${roas.toFixed(2)}x`,
+          "Manual attributed sales ÷ spend",
+          <TrendingUp size={18} />
+        )}
+
+        {stat(
+          "Messages",
+          num(total.messages),
+          `প্রতি Message ${money(costPerMessage)}`,
+          <MessageCircle size={18} />
+        )}
+
+        {stat(
+          "Attributed Orders",
+          num(total.orders),
+          `প্রতি Order ${money(costPerOrder)}`,
+          <ShoppingBag size={18} />
+        )}
+
+        {stat(
+          "Clicks",
+          num(total.clicks),
+          `${num(total.impressions)} impressions`,
+          <MousePointerClick size={18} />
+        )}
       </div>
 
+      {/* Meta Ads Reports */}
       <div className="panel" style={{ marginTop: 20 }}>
         <div className="panel-title">
           <div>
@@ -452,14 +538,25 @@ export default function AdsManager() {
           </div>
         </div>
 
-        <div className="row-actions" style={{ padding: 12, flexWrap: "wrap" }}>
+        <div
+          className="row-actions"
+          style={{ padding: 12, flexWrap: "wrap" }}
+        >
           {["Campaigns", "Ad Sets", "Ads"].map(v => (
             <button
               key={v}
-              className={view === v ? "btn primary" : "btn secondary"}
+              className={
+                view === v ? "btn primary" : "btn secondary"
+              }
               onClick={() => setView(v)}
             >
-              {v} ({v === "Campaigns" ? campaigns.length : v === "Ad Sets" ? adSets.length : ads.length})
+              {v} (
+                {v === "Campaigns"
+                  ? campaigns.length
+                  : v === "Ad Sets"
+                    ? adSets.length
+                    : ads.length}
+              )
             </button>
           ))}
         </div>
@@ -472,33 +569,60 @@ export default function AdsManager() {
               <table>
                 <thead>
                   <tr>
-                    <th>Campaign</th><th>Objective</th><th>Status</th>
-                    <th>Spend</th><th>Reach</th><th>Impressions</th>
-                    <th>Clicks</th><th>CTR</th><th>CPC</th><th>CPM</th><th>ROAS</th>
+                    <th>Campaign</th>
+                    <th>Objective</th>
+                    <th>Status</th>
+                    <th>Spend</th>
+                    <th>Reach</th>
+                    <th>Impressions</th>
+                    <th>Clicks</th>
+                    <th>CTR</th>
+                    <th>CPC</th>
+                    <th>CPM</th>
+                    <th>ROAS</th>
                   </tr>
                 </thead>
                 <tbody>
                   {campaigns.map(c => (
                     <tr key={c.id}>
-                      <td><b>{c.campaign_name}</b><small>{c.external_campaign_id || "Manual"}</small></td>
+                      <td>
+                        <b>{c.campaign_name}</b>
+                        <small>
+                          {c.external_campaign_id || "Manual"}
+                        </small>
+                      </td>
                       <td>{c.objective || "—"}</td>
-                      <td><span className="pill">{c.status}</span></td>
+                      <td>
+                        <span className="pill">{c.status}</span>
+                      </td>
                       {metricCells(c)}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : <div className="empty-state">Campaign পাওয়া যায়নি। Sync Ads Data চাপুন।</div>
+          ) : (
+            <div className="empty-state">
+              Campaign পাওয়া যায়নি। Sync Ads Data চাপুন।
+            </div>
+          )
         ) : view === "Ad Sets" ? (
           adSets.length ? (
             <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>Ad Set</th><th>Status</th><th>Spend</th><th>Reach</th>
-                    <th>Impressions</th><th>Clicks</th><th>CTR</th><th>CPC</th>
-                    <th>CPM</th><th>Results</th><th>ROAS</th>
+                    <th>Ad Set</th>
+                    <th>Status</th>
+                    <th>Spend</th>
+                    <th>Reach</th>
+                    <th>Impressions</th>
+                    <th>Clicks</th>
+                    <th>CTR</th>
+                    <th>CPC</th>
+                    <th>CPM</th>
+                    <th>Results</th>
+                    <th>ROAS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -506,7 +630,13 @@ export default function AdsManager() {
                     <tr key={s.id}>
                       <td><b>{s.adset_name}</b></td>
                       <td><span className="pill">{s.status}</span></td>
-                      {metricCells(s).props.children.slice(0, 7)}
+                      <td>{money(s.spend)}</td>
+                      <td>{num(s.reach)}</td>
+                      <td>{num(s.impressions)}</td>
+                      <td>{num(s.clicks)}</td>
+                      <td>{Number(s.ctr || 0).toFixed(2)}%</td>
+                      <td>{money(s.cpc)}</td>
+                      <td>{money(s.cpm)}</td>
                       <td>{num(s.results)}</td>
                       <td>{Number(s.roas || 0).toFixed(2)}x</td>
                     </tr>
@@ -514,16 +644,28 @@ export default function AdsManager() {
                 </tbody>
               </table>
             </div>
-          ) : <div className="empty-state">এখনো Ad Set Sync হয়নি।</div>
+          ) : (
+            <div className="empty-state">
+              এখনো Ad Set Sync হয়নি।
+            </div>
+          )
         ) : (
           ads.length ? (
             <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>Ad Name</th><th>Status</th><th>Spend</th><th>Reach</th>
-                    <th>Impressions</th><th>Clicks</th><th>CTR</th><th>CPC</th>
-                    <th>CPM</th><th>Results</th><th>ROAS</th>
+                    <th>Ad Name</th>
+                    <th>Status</th>
+                    <th>Spend</th>
+                    <th>Reach</th>
+                    <th>Impressions</th>
+                    <th>Clicks</th>
+                    <th>CTR</th>
+                    <th>CPC</th>
+                    <th>CPM</th>
+                    <th>Results</th>
+                    <th>ROAS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -545,98 +687,336 @@ export default function AdsManager() {
                 </tbody>
               </table>
             </div>
-          ) : <div className="empty-state">এখনো Ad Sync হয়নি।</div>
+          ) : (
+            <div className="empty-state">
+              এখনো Ad Sync হয়নি।
+            </div>
+          )
         )}
       </div>
 
+      {/* Manual Campaign Entry */}
       <div className="panel" style={{ marginTop: 20 }}>
         <div className="panel-title">
           <div>
             <h3>Manual Campaign Entry</h3>
             <p>নিজে Campaign যোগ করতে পারবে</p>
           </div>
-          <button className="btn primary" onClick={() => setShowCampaign(v => !v)}>
+
+          <button
+            className="btn primary"
+            onClick={() => setShowCampaign(v => !v)}
+          >
             <Plus size={16} /> Add Campaign
           </button>
         </div>
 
         {showCampaign && (
-          <form onSubmit={addCampaign} className="form-grid" style={{ padding: 12 }}>
-            {field("Campaign name *", campaignForm.campaign_name, v => setCampaignForm(s => ({ ...s, campaign_name: v })), "text", true)}
+          <form
+            onSubmit={addCampaign}
+            className="form-grid"
+            style={{ padding: 12 }}
+          >
+            {field(
+              "Campaign name *",
+              campaignForm.campaign_name,
+              v => setCampaignForm(s => ({
+                ...s,
+                campaign_name: v,
+              })),
+              "text",
+              true
+            )}
+
             <label className="field">
               <span>Objective</span>
-              <select style={inputStyle} value={campaignForm.objective} onChange={e => setCampaignForm(s => ({ ...s, objective: e.target.value }))}>
-                {["Sales", "Messages", "Traffic", "Engagement", "Leads", "Awareness"].map(x => <option key={x}>{x}</option>)}
+              <select
+                style={inputStyle}
+                value={campaignForm.objective}
+                onChange={e =>
+                  setCampaignForm(s => ({
+                    ...s,
+                    objective: e.target.value,
+                  }))
+                }
+              >
+                {["Sales", "Messages", "Traffic", "Engagement", "Leads", "Awareness"].map(x => (
+                  <option key={x}>{x}</option>
+                ))}
               </select>
             </label>
-            {field("Start date", campaignForm.start_date, v => setCampaignForm(s => ({ ...s, start_date: v })), "date")}
-            {field("Daily budget (৳)", campaignForm.daily_budget, v => setCampaignForm(s => ({ ...s, daily_budget: v })), "number")}
+
+            {field(
+              "Start date",
+              campaignForm.start_date,
+              v => setCampaignForm(s => ({
+                ...s,
+                start_date: v,
+              })),
+              "date"
+            )}
+
+            {field(
+              "Daily budget (৳)",
+              campaignForm.daily_budget,
+              v => setCampaignForm(s => ({
+                ...s,
+                daily_budget: v,
+              })),
+              "number"
+            )}
+
             <label className="field">
               <span>Status</span>
-              <select style={inputStyle} value={campaignForm.status} onChange={e => setCampaignForm(s => ({ ...s, status: e.target.value }))}>
+              <select
+                style={inputStyle}
+                value={campaignForm.status}
+                onChange={e =>
+                  setCampaignForm(s => ({
+                    ...s,
+                    status: e.target.value,
+                  }))
+                }
+              >
                 <option value="active">Active</option>
                 <option value="paused">Paused</option>
                 <option value="completed">Completed</option>
               </select>
             </label>
-            {field("Notes", campaignForm.notes, v => setCampaignForm(s => ({ ...s, notes: v })))}
+
+            {field(
+              "Notes",
+              campaignForm.notes,
+              v => setCampaignForm(s => ({
+                ...s,
+                notes: v,
+              }))
+            )}
+
             <div className="form-footer">
-              <button className="btn primary" disabled={busy}>Save Campaign</button>
-              <button type="button" className="btn secondary" onClick={() => setShowCampaign(false)}>Cancel</button>
+              <button className="btn primary" disabled={busy}>
+                Save Campaign
+              </button>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => setShowCampaign(false)}
+              >
+                Cancel
+              </button>
             </div>
           </form>
         )}
       </div>
 
+      {/* Manual Daily Results */}
       <div className="panel" style={{ marginTop: 20 }}>
         <div className="panel-title">
           <div>
             <h3>Daily Ads Results</h3>
             <p>নিজের রিপোর্ট হাতে লিখে রাখতে পারবে</p>
           </div>
-          <button className="btn primary" onClick={() => setShowMetric(v => !v)}>
+
+          <button
+            className="btn primary"
+            onClick={() => setShowMetric(v => !v)}
+          >
             <Plus size={16} /> Add Daily Result
           </button>
         </div>
 
         {showMetric && (
-          <form onSubmit={addMetric} className="form-grid" style={{ padding: 12 }}>
+          <form
+            onSubmit={addMetric}
+            className="form-grid"
+            style={{ padding: 12 }}
+          >
             <label className="field">
               <span>Campaign</span>
-              <select style={inputStyle} value={metricForm.campaign_id} onChange={e => setMetricForm(s => ({ ...s, campaign_id: e.target.value }))}>
-                <option value="">Campaign নির্বাচন (optional)</option>
-                {campaigns.map(c => <option key={c.id} value={c.id}>{c.campaign_name}</option>)}
+              <select
+                style={inputStyle}
+                value={metricForm.campaign_id}
+                onChange={e =>
+                  setMetricForm(s => ({
+                    ...s,
+                    campaign_id: e.target.value,
+                  }))
+                }
+              >
+                <option value="">
+                  Campaign নির্বাচন (optional)
+                </option>
+                {campaigns.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.campaign_name}
+                  </option>
+                ))}
               </select>
             </label>
-            {field("Report date", metricForm.report_date, v => setMetricForm(s => ({ ...s, report_date: v })), "date", true)}
-            {field("Ad spend (৳) *", metricForm.spend, v => setMetricForm(s => ({ ...s, spend: v }), "number", true))}
-            {field("Impressions", metricForm.impressions, v => setMetricForm(s => ({ ...s, impressions: v }), "number")}
-            {field("Reach", metricForm.reach, v => setMetricForm(s => ({ ...s, reach: v }), "number")}
-            {field("Clicks", metricForm.clicks, v => setMetricForm(s => ({ ...s, clicks: v }), "number")}
-            {field("Link clicks", metricForm.link_clicks, v => setMetricForm(s => ({ ...s, link_clicks: v }), "number")}
-            {field("Messages", metricForm.messages, v => setMetricForm(s => ({ ...s, messages: v }), "number")}
-            {field("Leads", metricForm.leads, v => setMetricForm(s => ({ ...s, leads: v }), "number")}
-            {field("Attributed orders", metricForm.attributed_orders, v => setMetricForm(s => ({ ...s, attributed_orders: v }), "number")}
-            {field("Attributed sales (৳)", metricForm.attributed_sales, v => setMetricForm(s => ({ ...s, attributed_sales: v }), "number")}
-            {field("Purchases", metricForm.purchases, v => setMetricForm(s => ({ ...s, purchases: v }), "number")}
-            {field("Notes", metricForm.notes, v => setMetricForm(s => ({ ...s, notes: v })))}
+
+            {field(
+              "Report date",
+              metricForm.report_date,
+              v => setMetricForm(s => ({
+                ...s,
+                report_date: v,
+              })),
+              "date",
+              true
+            )}
+
+            {field(
+              "Ad spend (৳) *",
+              metricForm.spend,
+              v => setMetricForm(s => ({
+                ...s,
+                spend: v,
+              })),
+              "number",
+              true
+            )}
+
+            {field(
+              "Impressions",
+              metricForm.impressions,
+              v => setMetricForm(s => ({
+                ...s,
+                impressions: v,
+              })),
+              "number"
+            )}
+
+            {field(
+              "Reach",
+              metricForm.reach,
+              v => setMetricForm(s => ({
+                ...s,
+                reach: v,
+              })),
+              "number"
+            )}
+
+            {field(
+              "Clicks",
+              metricForm.clicks,
+              v => setMetricForm(s => ({
+                ...s,
+                clicks: v,
+              })),
+              "number"
+            )}
+
+            {field(
+              "Link clicks",
+              metricForm.link_clicks,
+              v => setMetricForm(s => ({
+                ...s,
+                link_clicks: v,
+              })),
+              "number"
+            )}
+
+            {field(
+              "Messages",
+              metricForm.messages,
+              v => setMetricForm(s => ({
+                ...s,
+                messages: v,
+              })),
+              "number"
+            )}
+
+            {field(
+              "Leads",
+              metricForm.leads,
+              v => setMetricForm(s => ({
+                ...s,
+                leads: v,
+              })),
+              "number"
+            )}
+
+            {field(
+              "Attributed orders",
+              metricForm.attributed_orders,
+              v => setMetricForm(s => ({
+                ...s,
+                attributed_orders: v,
+              })),
+              "number"
+            )}
+
+            {field(
+              "Attributed sales (৳)",
+              metricForm.attributed_sales,
+              v => setMetricForm(s => ({
+                ...s,
+                attributed_sales: v,
+              })),
+              "number"
+            )}
+
+            {field(
+              "Purchases",
+              metricForm.purchases,
+              v => setMetricForm(s => ({
+                ...s,
+                purchases: v,
+              })),
+              "number"
+            )}
+
+            {field(
+              "Notes",
+              metricForm.notes,
+              v => setMetricForm(s => ({
+                ...s,
+                notes: v,
+              }))
+            )}
+
             <div className="form-footer">
-              <button className="btn primary" disabled={busy}>Save Daily Result</button>
-              <button type="button" className="btn secondary" onClick={() => setShowMetric(false)}>Cancel</button>
+              <button className="btn primary" disabled={busy}>
+                Save Daily Result
+              </button>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => setShowMetric(false)}
+              >
+                Cancel
+              </button>
             </div>
           </form>
         )}
 
-        <div className="section-heading" style={{ marginTop: 16 }}>
+        <div
+          className="section-heading"
+          style={{ marginTop: 16 }}
+        >
           <h3>Manual Results</h3>
-          <input type="month" value={month} onChange={e => setMonth(e.target.value)} style={inputStyle} />
+          <input
+            type="month"
+            value={month}
+            onChange={e => setMonth(e.target.value)}
+            style={inputStyle}
+          />
         </div>
 
         {monthMetrics.length ? (
           <div className="table-scroll">
             <table>
               <thead>
-                <tr><th>Date</th><th>Campaign</th><th>Spend</th><th>Reach</th><th>Messages</th><th>Orders</th><th>Sales</th><th>Source</th></tr>
+                <tr>
+                  <th>Date</th>
+                  <th>Campaign</th>
+                  <th>Spend</th>
+                  <th>Reach</th>
+                  <th>Messages</th>
+                  <th>Orders</th>
+                  <th>Sales</th>
+                  <th>Source</th>
+                </tr>
               </thead>
               <tbody>
                 {monthMetrics.map(m => (
@@ -655,7 +1035,9 @@ export default function AdsManager() {
             </table>
           </div>
         ) : (
-          <div className="empty-state">এই মাসে কোনো Manual Ads Result নেই।</div>
+          <div className="empty-state">
+            এই মাসে কোনো Manual Ads Result নেই।
+          </div>
         )}
       </div>
 
