@@ -252,49 +252,38 @@ export default function AdsManager() {
     }
   }
 
+  // Meta KPI totals use Campaign-level rows only (never add Campaign + Ad Set + Ad,
+  // because that would double/triple-count the same spend).
+  const metaCampaigns = useMemo(
+    () => campaigns.filter(c => Boolean(c.external_campaign_id)),
+    [campaigns]
+  );
+
+  const metaTotal = useMemo(() => {
+    const totals = metaCampaigns.reduce(
+      (a, c) => ({
+        spend: a.spend + Number(c.spend || 0),
+        impressions: a.impressions + Number(c.impressions || 0),
+        reach: a.reach + Number(c.reach || 0),
+        clicks: a.clicks + Number(c.clicks || 0),
+        results: a.results + Number(c.results || 0),
+        purchaseValue: a.purchaseValue + Number(c.purchase_value || 0),
+      }),
+      { spend: 0, impressions: 0, reach: 0, clicks: 0, results: 0, purchaseValue: 0 }
+    );
+    return {
+      ...totals,
+      ctr: totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : 0,
+      cpc: totals.clicks > 0 ? totals.spend / totals.clicks : 0,
+      cpm: totals.impressions > 0 ? (totals.spend / totals.impressions) * 1000 : 0,
+      roas: totals.spend > 0 ? totals.purchaseValue / totals.spend : 0,
+    };
+  }, [metaCampaigns]);
+
   const monthMetrics = useMemo(
-    () =>
-      metrics.filter(
-        x => (x.report_date || "").slice(0, 7) === month
-      ),
+    () => metrics.filter(x => (x.report_date || "").slice(0, 7) === month && x.source === "manual"),
     [metrics, month]
   );
-
-  const total = useMemo(
-    () =>
-      monthMetrics.reduce(
-        (a, x) => ({
-          spend: a.spend + Number(x.spend || 0),
-          impressions: a.impressions + Number(x.impressions || 0),
-          reach: a.reach + Number(x.reach || 0),
-          clicks: a.clicks + Number(x.clicks || 0),
-          messages: a.messages + Number(x.messages || 0),
-          orders: a.orders + Number(x.attributed_orders || 0),
-          sales: a.sales + Number(x.attributed_sales || 0),
-          purchases: a.purchases + Number(x.purchases || 0),
-        }),
-        {
-          spend: 0,
-          impressions: 0,
-          reach: 0,
-          clicks: 0,
-          messages: 0,
-          orders: 0,
-          sales: 0,
-          purchases: 0,
-        }
-      ),
-    [monthMetrics]
-  );
-
-  const roas =
-    total.spend > 0 ? total.sales / total.spend : 0;
-
-  const costPerMessage =
-    total.messages > 0 ? total.spend / total.messages : 0;
-
-  const costPerOrder =
-    total.orders > 0 ? total.spend / total.orders : 0;
 
 
   // Delete only manually-created campaigns and their manual metrics.
@@ -581,46 +570,46 @@ export default function AdsManager() {
 
       <div className="stats-grid">
         {stat(
-          "Manual Ad Spend",
-          money(total.spend),
-          `${month} manual entries`,
+          "Meta Ad Spend",
+          money(metaTotal.spend),
+          `${metaCampaigns.length} synced campaigns · selected sync range`,
           <TrendingUp size={18} />
         )}
-
         {stat(
-          "Attributed Sales",
-          money(total.sales),
-          "Manual attributed sales",
-          <ShoppingBag size={18} />        )}
-
-        {stat(
-          "ROAS",
-          `${roas.toFixed(2)}x`,
-          "Manual attributed sales ÷ spend",
-          <TrendingUp size={18} />
-        )}
-
-        {stat(
-          "Messages",
-          num(total.messages),
-          `প্রতি Message ${money(costPerMessage)}`,
-          <MessageCircle size={18} />
-        )}
-
-        {stat(
-          "Attributed Orders",
-          num(total.orders),
-          `প্রতি Order ${money(costPerOrder)}`,
+          "Purchase Value",
+          money(metaTotal.purchaseValue),
+          "Meta purchase action value",
           <ShoppingBag size={18} />
         )}
-
         {stat(
-          "Clicks",
-          num(total.clicks),
-          `${num(total.impressions)} impressions`,
+          "Meta ROAS",
+          `${metaTotal.roas.toFixed(2)}x`,
+          "Purchase Value ÷ Ad Spend",
+          <TrendingUp size={18} />
+        )}
+        {stat(
+          "Meta Results",
+          num(metaTotal.results),
+          "Meta-reported campaign results (purchase/lead/link click)",
+          <MessageCircle size={18} />
+        )}
+        {stat(
+          "Meta Clicks",
+          num(metaTotal.clicks),
+          `CTR ${metaTotal.ctr.toFixed(2)}% · CPC ${money(metaTotal.cpc)}`,
           <MousePointerClick size={18} />
         )}
+        {stat(
+          "Impressions & Reach",
+          num(metaTotal.impressions),
+          `Reach ${num(metaTotal.reach)} · CPM ${money(metaTotal.cpm)}`,
+          <Megaphone size={18} />
+        )}
       </div>
+      <p className="footnote">
+        উপরের KPI-গুলো Meta Sync-এর Campaign-level ডেটা থেকে হিসাব করা। Manual Results নিচে আলাদা আছে।
+        ROAS/Purchase Value শূন্য হলে Meta থেকে Purchase action data না আসতে পারে।
+      </p>
 
       {/* Meta Ads Reports */}
       <div className="panel" style={{ marginTop: 20 }}>
