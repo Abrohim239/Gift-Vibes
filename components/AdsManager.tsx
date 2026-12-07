@@ -1,11 +1,10 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   Plus, RefreshCw, Megaphone, MousePointerClick,
-  MessageCircle, ShoppingBag, TrendingUp
+  MessageCircle, ShoppingBag, TrendingUp, Trash2
 } from "lucide-react";
 
 type Campaign = {
@@ -139,6 +138,7 @@ export default function AdsManager() {
 
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -295,6 +295,100 @@ export default function AdsManager() {
 
   const costPerOrder =
     total.orders > 0 ? total.spend / total.orders : 0;
+
+
+  // Delete only manually-created campaigns and their manual metrics.
+  async function deleteManualCampaign(campaign: Campaign) {
+    if (!supabase || campaign.external_campaign_id) return;
+    if (!window.confirm(`"${campaign.campaign_name}" এবং এর Manual Results মুছে ফেলতে চান?`)) return;
+
+    setDeleting(true);
+    setError("");
+    setNotice("");
+    try {
+      const { error: metricError } = await supabase
+        .from("ad_daily_metrics")
+        .delete()
+        .eq("campaign_id", campaign.id)
+        .eq("source", "manual");
+      if (metricError) throw metricError;
+
+      const { error: campaignError } = await supabase
+        .from("ads_campaigns")
+        .delete()
+        .eq("id", campaign.id)
+        .eq("platform", "Meta")
+        .is("external_campaign_id", null);
+      if (campaignError) throw campaignError;
+
+      setNotice("Manual Campaign এবং সংশ্লিষ্ট Manual Results মুছে ফেলা হয়েছে।");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete করা যায়নি।");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function deleteManualMetric(metric: Metric) {
+    if (!supabase || metric.source !== "manual") return;
+    if (!window.confirm(`${metric.report_date} তারিখের এই Manual Result মুছে ফেলবেন?`)) return;
+
+    setDeleting(true);
+    setError("");
+    setNotice("");
+    try {
+      const { error } = await supabase
+        .from("ad_daily_metrics")
+        .delete()
+        .eq("id", metric.id)
+        .eq("source", "manual");
+      if (error) throw error;
+      setNotice("Manual Result মুছে ফেলা হয়েছে।");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete করা যায়নি।");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function deleteAllManualEntries() {
+    if (!supabase) return;
+    const manualCampaignCount = campaigns.filter(c => !c.external_campaign_id).length;
+    const manualMetricCount = metrics.filter(m => m.source === "manual").length;
+    if (!manualCampaignCount && !manualMetricCount) {
+      setNotice("মুছে ফেলার মতো কোনো Manual Entry নেই।");
+      return;
+    }
+    if (!window.confirm(`সব Manual Entry মুছে ফেলবেন?\\nManual Campaign: ${manualCampaignCount}\\nManual Daily Results: ${manualMetricCount}\\nMeta Sync-এর Campaign, Ad Set ও Ads মুছে ফেলা হবে না।`)) return;
+
+    setDeleting(true);
+    setError("");
+    setNotice("");
+    try {
+      // Remove manual metrics first so campaign foreign-key references do not block deletion.
+      const { error: metricsError } = await supabase
+        .from("ad_daily_metrics")
+        .delete()
+        .eq("source", "manual");
+      if (metricsError) throw metricsError;
+
+      const { error: campaignsError } = await supabase
+        .from("ads_campaigns")
+        .delete()
+        .eq("platform", "Meta")
+        .is("external_campaign_id", null);
+      if (campaignsError) throw campaignsError;
+
+      setNotice("সব Manual Campaign ও Manual Daily Results মুছে ফেলা হয়েছে। Meta Sync Data অক্ষত আছে।");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Manual Entries মুছে ফেলা যায়নি।");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   async function addCampaign(e: React.FormEvent) {
     e.preventDefault();
@@ -497,8 +591,7 @@ export default function AdsManager() {
           "Attributed Sales",
           money(total.sales),
           "Manual attributed sales",
-          <ShoppingBag size={18} />
-        )}
+          <ShoppingBag size={18} />        )}
 
         {stat(
           "ROAS",
@@ -580,6 +673,7 @@ export default function AdsManager() {
                     <th>CPC</th>
                     <th>CPM</th>
                     <th>ROAS</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -596,6 +690,21 @@ export default function AdsManager() {
                         <span className="pill">{c.status}</span>
                       </td>
                       {metricCells(c)}
+                      <td>
+                        {!c.external_campaign_id ? (
+                          <button
+                            type="button"
+                            className="btn secondary"
+                            onClick={() => void deleteManualCampaign(c)}
+                            disabled={deleting || busy || syncing}
+                            title="Delete Manual Campaign"
+                          >
+                            <Trash2 size={14} /> Delete
+                          </button>
+                        ) : (
+                          <span className="footnote">Meta Sync</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -994,13 +1103,26 @@ export default function AdsManager() {
           className="section-heading"
           style={{ marginTop: 16 }}
         >
-          <h3>Manual Results</h3>
-          <input
-            type="month"
-            value={month}
-            onChange={e => setMonth(e.target.value)}
-            style={inputStyle}
-          />
+          <div>
+            <h3>Manual Results</h3>
+            <small>শুধু Manual Entry মুছে ফেলা যাবে</small>
+          </div>
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => void deleteAllManualEntries()}
+              disabled={deleting || busy || syncing}
+            >
+              <Trash2 size={14} /> {deleting ? "Deleting..." : "Delete All Manual"}
+            </button>
+            <input
+              type="month"
+              value={month}
+              onChange={e => setMonth(e.target.value)}
+              style={inputStyle}
+            />
+          </div>
         </div>
 
         {monthMetrics.length ? (
@@ -1016,6 +1138,7 @@ export default function AdsManager() {
                   <th>Orders</th>
                   <th>Sales</th>
                   <th>Source</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -1029,6 +1152,20 @@ export default function AdsManager() {
                     <td>{m.attributed_orders}</td>
                     <td>{money(m.attributed_sales)}</td>
                     <td><span className="pill">{m.source}</span></td>
+                    <td>
+                      {m.source === "manual" ? (
+                        <button
+                          type="button"
+                          className="btn secondary"
+                          onClick={() => void deleteManualMetric(m)}
+                          disabled={deleting || busy || syncing}
+                        >
+                          <Trash2 size={14} /> Delete
+                        </button>
+                      ) : (
+                        <span className="footnote">Protected</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
