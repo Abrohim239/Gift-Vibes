@@ -209,10 +209,14 @@ export async function POST(request: NextRequest) {
     let adsSaved = 0;
 
     // 1. Fetch campaigns
-    const campaigns = await graphList(
-      `${ACCOUNT_ID}/campaigns?fields=id,name,status,objective,daily_budget,lifetime_budget,start_time,stop_time&limit=100`,
-      adsToken
-    );
+const graphAccountId = ACCOUNT_ID.startsWith("act_")
+  ? ACCOUNT_ID
+  : `act_${ACCOUNT_ID}`;
+
+const campaigns = await graphList(
+  `${graphAccountId}/campaigns?fields=id,name,status,objective,daily_budget,lifetime_budget,start_time,stop_time&limit=100`,
+  adsToken
+);
 
     for (const campaign of campaigns) {
       try {
