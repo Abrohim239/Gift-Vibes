@@ -20,8 +20,17 @@ async function graphGet(path: string, pageToken: string) {
   url.searchParams.set("access_token", pageToken);
   const response = await fetch(url.toString(), { cache: "no-store" });
   const data = await response.json();
+
   if (!response.ok || data?.error) {
-    throw new Error(data?.error?.message || `Meta API request failed (${response.status})`);
+    const metaError = data?.error || {};
+    throw new Error(JSON.stringify({
+      message: metaError.message || `Meta API request failed (${response.status})`,
+      type: metaError.type || null,
+      code: metaError.code ?? null,
+      error_subcode: metaError.error_subcode ?? null,
+      fbtrace_id: metaError.fbtrace_id || null,
+      http_status: response.status,
+    }));
   }
   return data;
 }
@@ -85,97 +94,3 @@ export async function POST(request: NextRequest) {
         content_url: link || null,
         published_at: remote.created_time || null,
         status: "published",
-        notes: "Automatically synced from Meta Graph API",
-        external_post_id: String(remote.id),
-      };
-
-      const { data: existing, error: findError } = await supabase
-        .from("content_posts")
-        .select("id")
-        .eq("external_post_id", String(remote.id))
-        .maybeSingle();
-
-      if (findError) {
-        warnings.push(`Post lookup failed: ${findError.message}`);
-        continue;
-      }
-
-      let postId = existing?.id;
-      if (postId) {
-        const { error } = await supabase.from("content_posts").update(postPayload).eq("id", postId);
-        if (error) {
-          warnings.push(`Post update failed: ${error.message}`);
-          continue;
-        }
-        updated++;
-      } else {
-        const { data, error } = await supabase.from("content_posts").insert(postPayload).select("id").single();
-        if (error || !data) {
-          warnings.push(`Post insert failed: ${error?.message || "No row returned"}`);
-          continue;
-        }
-        postId = data.id;
-        imported++;
-      }
-
-      let mediaViews = 0;
-      try {
-        const insights = await graphGet(
-          `${encodeURIComponent(String(remote.id))}/insights?metric=post_media_view`,
-          pageToken
-        );
-        mediaViews = Number(insights?.data?.[0]?.values?.[0]?.value || 0);
-      } catch (error: any) {
-        warnings.push(`Insights unavailable for ${remote.id}: ${error?.message || "Unknown error"}`);
-      }
-
-      const metricDate = todayDhaka();
-      const metricPayload = {
-        post_id: postId,
-        metric_date: metricDate,
-        source: "meta",
-        reach: 0,
-        impressions: mediaViews,
-        likes: Number(remote.likes?.summary?.total_count || 0),
-        comments: Number(remote.comments?.summary?.total_count || 0),
-        shares: Number(remote.shares?.count || 0),
-        notes: "Meta sync: impressions field stores post_media_view. Reach is not supplied by this sync.",
-      };
-
-      const { data: existingMetric, error: metricFindError } = await supabase
-        .from("content_metrics")
-        .select("id")
-        .eq("post_id", postId)
-        .eq("metric_date", metricDate)
-        .eq("source", "meta")
-        .maybeSingle();
-
-      if (metricFindError) {
-        warnings.push(`Metric lookup failed: ${metricFindError.message}`);
-        continue;
-      }
-
-      const metricResult = existingMetric?.id
-        ? await supabase.from("content_metrics").update(metricPayload).eq("id", existingMetric.id)
-        : await supabase.from("content_metrics").insert(metricPayload);
-
-      if (metricResult.error) warnings.push(`Metric save failed: ${metricResult.error.message}`);
-      else metricsSaved++;
-    }
-
-    return NextResponse.json({
-      success: true,
-      fetched: remotePosts.length,
-      imported,
-      updated,
-      metricsSaved,
-      warnings: warnings.slice(0, 12),
-      syncedAt: new Date().toISOString(),
-    });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error?.message || "Facebook sync failed." },
-      { status: 502 }
-    );
-  }
-}
