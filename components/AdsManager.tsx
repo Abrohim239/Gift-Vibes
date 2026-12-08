@@ -322,12 +322,23 @@ export default function AdsManager() {
     const organicOrders = inRange.filter(order =>
       String(order.order_source || "").toLowerCase().includes("organic")
     ).length;
+    const deliveredAdsOrders = inRange.filter(order =>
+      String(order.order_source || "").toLowerCase().includes("ads") &&
+      String(order.status || "").toLowerCase() === "delivered"
+    ).length;
+    const cancelledAdsOrders = inRange.filter(order =>
+      String(order.order_source || "").toLowerCase().includes("ads") &&
+      String(order.status || "").toLowerCase() === "cancelled"
+    ).length;
 
     return {
       adsOrders,
       organicOrders,
+      deliveredAdsOrders,
+      cancelledAdsOrders,
       totalOrders: inRange.length,
       costPerAdsOrder: adsOrders > 0 ? metaTotal.spend / adsOrders : 0,
+      costPerDeliveredAdsOrder: deliveredAdsOrders > 0 ? metaTotal.spend / deliveredAdsOrders : 0,
     };
   }, [orders, orderRange, metaTotal.spend]);
 
@@ -672,6 +683,24 @@ export default function AdsManager() {
           "Cost Per Ads Order",
           orderSourceTotals.adsOrders > 0 ? money(orderSourceTotals.costPerAdsOrder) : "—",
           "Meta Ad Spend ÷ Ads Generated Orders",
+          <TrendingUp size={18} />
+        )}
+        {stat(
+          "Delivered Ads Orders",
+          num(orderSourceTotals.deliveredAdsOrders),
+          "Ads Generated Orders with status = Delivered",
+          <ShoppingBag size={18} />
+        )}
+        {stat(
+          "Cancelled Ads Orders",
+          num(orderSourceTotals.cancelledAdsOrders),
+          "Ads Generated Orders with status = Cancelled",
+          <ShoppingBag size={18} />
+        )}
+        {stat(
+          "Cost Per Delivered Ads Order",
+          orderSourceTotals.deliveredAdsOrders > 0 ? money(orderSourceTotals.costPerDeliveredAdsOrder) : "—",
+          "Meta Ad Spend ÷ Delivered Ads Orders",
           <TrendingUp size={18} />
         )}
       </div>
