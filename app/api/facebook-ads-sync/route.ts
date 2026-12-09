@@ -56,10 +56,16 @@ async function graphGet(path: string, token: string) {
   const data = await response.json();
 
   if (!response.ok || data?.error) {
-    throw new Error(
-      data?.error?.message || `Meta API error (${response.status})`
-    );
-  }
+      const metaError = data?.error || {};
+      throw new Error(JSON.stringify({
+        message: metaError.message || `Meta API error (${response.status})`,
+        type: metaError.type || null,
+        code: metaError.code ?? null,
+        error_subcode: metaError.error_subcode ?? null,
+        fbtrace_id: metaError.fbtrace_id || null,
+        http_status: response.status,
+      }));
+    }
 
   return data;
 }
@@ -84,9 +90,15 @@ async function graphList(path: string, token: string) {
     const data = await response.json();
 
     if (!response.ok || data?.error) {
-      throw new Error(
-        data?.error?.message || `Meta API error (${response.status})`
-      );
+      const metaError = data?.error || {};
+      throw new Error(JSON.stringify({
+        message: metaError.message || `Meta API error (${response.status})`,
+        type: metaError.type || null,
+        code: metaError.code ?? null,
+        error_subcode: metaError.error_subcode ?? null,
+        fbtrace_id: metaError.fbtrace_id || null,
+        http_status: response.status,
+      }));
     }
 
     all.push(...(Array.isArray(data.data) ? data.data : []));
