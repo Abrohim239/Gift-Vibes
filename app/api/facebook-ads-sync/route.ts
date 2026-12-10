@@ -4,67 +4,46 @@ import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 const GRAPH_VERSION = "v27.0";
 const ACCOUNT_ID =
   process.env.META_AD_ACCOUNT_ID || "1904278717231977";
 
-const RETRY_DELAYS = [2000, 4000, 8000, 16000, 30000];
+const RETRY_DELAYS = [2000, 5000, 10000];
 
-function getNumber(value: any) {
+function num(value: any) {
   return Number(value || 0);
-}
-
-function isRateLimit(error: any) {
-  let parsed: any = {};
-
-  try {
-    parsed = JSON.parse(error?.message || "{}");
-  } catch {}
-
-  return (
-    parsed.code === 17 ||
-    parsed.code === 4 ||
-    parsed.code === 32 ||
-    parsed.http_status === 429
-  );
 }
 
 async function wait(ms: number) {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchWithRetry(url: string) {
+async function fetchWithRetry(url: string): Promise<any> {
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(url, { cache: "no-store" });
     const data = await response.json();
 
-    if (response.ok && !data?.error) {
-      return data;
-    }
+    if (response.ok && !data?.error) return data;
 
-    const metaError = data?.error || {};
+    const meta = data?.error || {};
+    const retryable =
+      [4, 17, 32].includes(Number(meta.code)) ||
+      response.status === 429;
+
     const error = new Error(
       JSON.stringify({
-        message:
-          metaError.message || `Meta API error (${response.status})`,
-        type: metaError.type || null,
-        code: metaError.code ?? null,
-        error_subcode: metaError.error_subcode ?? null,
-        fbtrace_id: metaError.fbtrace_id || null,
+        message: meta.message || `Meta API error (${response.status})`,
+        type: meta.type || null,
+        code: meta.code ?? null,
+        error_subcode: meta.error_subcode ?? null,
+        fbtrace_id: meta.fbtrace_id || null,
         http_status: response.status,
       })
     );
 
-    if (
-      !(
-        metaError.code === 17 ||
-        metaError.code === 4 ||
-        metaError.code === 32 ||
-        response.status === 429
-      ) ||
-      attempt >= RETRY_DELAYS.length
-    ) {
+    if (!retryable || attempt >= RETRY_DELAYS.length) {
       throw error;
     }
 
@@ -88,13 +67,13 @@ async function graphList(path: string, token: string) {
   const all: any[] = [];
 
   while (url) {
-    const currentUrl = new URL(url);
+    const current = new URL(url);
 
-    if (!currentUrl.searchParams.has("access_token")) {
-      currentUrl.searchParams.set("access_token", token);
+    if (!current.searchParams.has("access_token")) {
+      current.searchParams.set("access_token", token);
     }
 
-    const data = await fetchWithRetry(currentUrl.toString());
+    const data = await fetchWithRetry(current.toString());
 
     all.push(...(Array.isArray(data.data) ? data.data : []));
     url = data.paging?.next || null;
@@ -125,32 +104,32 @@ function getResultMetric(insight: any) {
   const purchaseValue = values
     .filter((item: any) => item.action_type === "purchase")
     .reduce(
-      (sum: number, item: any) => sum + getNumber(item.value),
+      (sum: number, item: any) => sum + num(item.value),
       0
     );
 
   return {
-    results: getNumber(result?.value),
-    cost_per_result: getNumber(cost?.value),
+    results: num(result?.value),
+    cost_per_result: num(cost?.value),
     purchase_value: purchaseValue,
   };
 }
 
-// Insights পাওয়া না গেলে আগের Metrics ধরে রাখবে
+// Insights না এলে আগের Metrics অক্ষত রাখবে।
 function metricsPayload(insight: any, existing: any = {}) {
   if (!insight) {
     return {
-      spend: getNumber(existing.spend),
-      impressions: getNumber(existing.impressions),
-      reach: getNumber(existing.reach),
-      clicks: getNumber(existing.clicks),
-      ctr: getNumber(existing.ctr),
-      cpc: getNumber(existing.cpc),
-      cpm: getNumber(existing.cpm),
-      results: getNumber(existing.results),
-      cost_per_result: getNumber(existing.cost_per_result),
-      purchase_value: getNumber(existing.purchase_value),
-      roas: getNumber(existing.roas),
+      spend: num(existing.spend),
+      impressions: num(existing.impressions),
+      reach: num(existing.reach),
+      clicks: num(existing.clicks),
+      ctr: num(existing.ctr),
+      cpc: num(existing.cpc),
+      cpm: num(existing.cpm),
+      results: num(existing.results),
+      cost_per_result: num(existing.cost_per_result),
+      purchase_value: num(existing.purchase_value),
+      roas: num(existing.roas),
       date_start: existing.date_start || null,
       date_stop: existing.date_stop || null,
       last_synced_at: existing.last_synced_at || null,
@@ -158,16 +137,16 @@ function metricsPayload(insight: any, existing: any = {}) {
   }
 
   const result = getResultMetric(insight);
-  const spend = getNumber(insight.spend);
+  const spend = num(insight.spend);
 
   return {
     spend,
-    impressions: getNumber(insight.impressions),
-    reach: getNumber(insight.reach),
-    clicks: getNumber(insight.clicks),
-    ctr: getNumber(insight.ctr),
-    cpc: getNumber(insight.cpc),
-    cpm: getNumber(insight.cpm),
+    impressions: num(insight.impressions),
+    reach: num(insight.reach),
+    clicks: num(insight.clicks),
+    ctr: num(insight.ctr),
+    cpc: num(insight.cpc),
+    cpm: num(insight.cpm),
     results: result.results,
     cost_per_result: result.cost_per_result,
     purchase_value: result.purchase_value,
@@ -178,33 +157,30 @@ function metricsPayload(insight: any, existing: any = {}) {
   };
 }
 
-async function getInsights(
-  id: string,
-  token: string,
-  datePreset: string
-) {
-  const result = await graphGet(
-    `${encodeURIComponent(id)}/insights?fields=spend,impressions,reach,clicks,ctr,cpc,cpm,actions,cost_per_action_type,action_values,date_start,date_stop&date_preset=${encodeURIComponent(datePreset)}`,
-    token
-  );
+function makeInsightMap(rows: any[], key: string) {
+  const map = new Map<string, any>();
 
-  return result?.data?.[0] || null;
+  for (const row of rows) {
+    if (row[key]) map.set(String(row[key]), row);
+  }
+
+  return map;
 }
 
-async function getExisting(
-  supabase: any,
-  table: string,
-  column: string,
-  value: string
+function buildInsightsPath(
+  accountId: string,
+  level: string,
+  fields: string,
+  datePreset: string
 ) {
-  const { data, error } = await supabase
-    .from(table)
-    .select("*")
-    .eq(column, value)
-    .maybeSingle();
+  const params = new URLSearchParams({
+    level,
+    fields,
+    date_preset: datePreset,
+    limit: "500",
+  });
 
-  if (error) throw error;
-  return data;
+  return `${accountId}/insights?${params.toString()}`;
 }
 
 export async function POST(request: NextRequest) {
@@ -232,19 +208,9 @@ export async function POST(request: NextRequest) {
 
     const adsToken = process.env.META_ADS_ACCESS_TOKEN;
 
-    if (!supabaseUrl || !supabaseAnonKey) {
+    if (!supabaseUrl || !supabaseAnonKey || !adsToken) {
       return NextResponse.json(
-        { error: "Supabase configuration পাওয়া যায়নি।" },
-        { status: 500 }
-      );
-    }
-
-    if (!adsToken) {
-      return NextResponse.json(
-        {
-          error:
-            "META_ADS_ACCESS_TOKEN Vercel Environment Variables-এ যোগ করতে হবে।",
-        },
+        { error: "Supabase অথবা Meta Ads configuration পাওয়া যায়নি।" },
         { status: 503 }
       );
     }
@@ -290,74 +256,177 @@ export async function POST(request: NextRequest) {
       ? body.date_preset
       : "last_30d";
 
+    const accountId = ACCOUNT_ID.startsWith("act_")
+      ? ACCOUNT_ID
+      : `act_${ACCOUNT_ID}`;
+
     const warnings: string[] = [];
 
     let campaignsSaved = 0;
     let adSetsSaved = 0;
     let adsSaved = 0;
 
-    const graphAccountId = ACCOUNT_ID.startsWith("act_")
-      ? ACCOUNT_ID
-      : `act_${ACCOUNT_ID}`;
+    // ==========================================
+    // 1. Fetch all campaign, ad set and ad lists
+    // ==========================================
 
-    // 1. Campaigns
     const campaigns = await graphList(
-      `${graphAccountId}/campaigns?fields=id,name,status,objective,daily_budget,lifetime_budget,start_time,stop_time&limit=100`,
+      `${accountId}/campaigns?fields=id,name,status,objective,daily_budget,lifetime_budget,start_time,stop_time&limit=500`,
       adsToken
     );
 
-    for (const campaign of campaigns) {
-      let campaignDbId: string | null = null;
+    const adSets = await graphList(
+      `${accountId}/adsets?fields=id,name,status,campaign_id,daily_budget,lifetime_budget,targeting,optimization_goal,billing_event&limit=500`,
+      adsToken
+    );
 
+    const ads = await graphList(
+      `${accountId}/ads?fields=id,name,status,adset_id,campaign_id,creative{id,name,thumbnail_url}&limit=500`,
+      adsToken
+    );
+
+    // ==========================================
+    // 2. Fetch Insights in bulk (3 API requests)
+    // ==========================================
+
+    let campaignInsights: any[] = [];
+    let adSetInsights: any[] = [];
+    let adInsights: any[] = [];
+
+    try {
+      campaignInsights = await graphList(
+        buildInsightsPath(
+          accountId,
+          "campaign",
+          "campaign_id,campaign_name,spend,impressions,reach,clicks,ctr,cpc,cpm,actions,cost_per_action_type,action_values,date_start,date_stop",
+          datePreset
+        ),
+        adsToken
+      );
+    } catch (error: any) {
+      warnings.push(`Campaign Insights: ${error.message}`);
+    }
+
+    try {
+      adSetInsights = await graphList(
+        buildInsightsPath(
+          accountId,
+          "adset",
+          "campaign_id,adset_id,adset_name,spend,impressions,reach,clicks,ctr,cpc,cpm,actions,cost_per_action_type,action_values,date_start,date_stop",
+          datePreset
+        ),
+        adsToken
+      );
+    } catch (error: any) {
+      warnings.push(`Ad Set Insights: ${error.message}`);
+    }
+
+    try {
+      adInsights = await graphList(
+        buildInsightsPath(
+          accountId,
+          "ad",
+          "campaign_id,adset_id,ad_id,ad_name,spend,impressions,reach,clicks,ctr,cpc,cpm,actions,cost_per_action_type,action_values,date_start,date_stop",
+          datePreset
+        ),
+        adsToken
+      );
+    } catch (error: any) {
+      warnings.push(`Ad Insights: ${error.message}`);
+    }
+
+    const campaignMap = makeInsightMap(
+      campaignInsights,
+      "campaign_id"
+    );
+
+    const adSetMap = makeInsightMap(
+      adSetInsights,
+      "adset_id"
+    );
+
+    const adMap = makeInsightMap(adInsights, "ad_id");
+
+    // ==========================================
+    // 3. Read existing records to preserve metrics
+    // ==========================================
+
+    const [
+      { data: oldCampaigns, error: oldCampaignError },
+      { data: oldAdSets, error: oldAdSetError },
+      { data: oldAds, error: oldAdError },
+    ] = await Promise.all([
+      supabase.from("ads_campaigns").select("*"),
+      supabase.from("ads_ad_sets").select("*"),
+      supabase.from("ads_ads").select("*"),
+    ]);
+
+    if (oldCampaignError) throw oldCampaignError;
+    if (oldAdSetError) throw oldAdSetError;
+    if (oldAdError) throw oldAdError;
+
+    const oldCampaignMap = new Map(
+      (oldCampaigns || []).map((row: any) => [
+        String(row.external_campaign_id),
+        row,
+      ])
+    );
+
+    const oldAdSetMap = new Map(
+      (oldAdSets || []).map((row: any) => [
+        String(row.external_adset_id),
+        row,
+      ])
+    );
+
+    const oldAdMap = new Map(
+      (oldAds || []).map((row: any) => [
+        String(row.external_ad_id),
+        row,
+      ])
+    );
+
+    // ==========================================
+    // 4. Save Campaigns
+    // ==========================================
+
+    const campaignDbMap = new Map<string, string>();
+
+    for (const campaign of campaigns) {
       try {
-        // আগের Campaign data
-        const existingCampaign = await getExisting(
-          supabase,
-          "ads_campaigns",
-          "external_campaign_id",
+        const existing: any = oldCampaignMap.get(
           String(campaign.id)
         );
 
-        let campaignInsight: any = null;
+        const insight = campaignMap.get(String(campaign.id));
 
-        try {
-          campaignInsight = await getInsights(
-            campaign.id,
-            adsToken,
-            datePreset
-          );
-        } catch (error: any) {
-          warnings.push(
-            `Campaign Insights ${campaign.id}: ${error.message}`
-          );
-        }
-
-        const campaignPayload = {
+        const payload = {
           platform: "Facebook",
           account_id: ACCOUNT_ID,
           campaign_name: campaign.name || "Unnamed Campaign",
           objective: campaign.objective || null,
           status: campaign.status || "UNKNOWN",
-          daily_budget: getNumber(campaign.daily_budget) / 100,
+          daily_budget: num(campaign.daily_budget) / 100,
           start_date: campaign.start_time || null,
           end_date: campaign.stop_time || null,
           external_campaign_id: String(campaign.id),
-          ...metricsPayload(campaignInsight, existingCampaign),
+          ...metricsPayload(insight, existing),
           notes: `Meta Ads Sync · ${datePreset}`,
         };
 
-        if (existingCampaign?.id) {
+        let dbId = existing?.id;
+
+        if (dbId) {
           const { error } = await supabase
             .from("ads_campaigns")
-            .update(campaignPayload)
-            .eq("id", existingCampaign.id);
+            .update(payload)
+            .eq("id", dbId);
 
           if (error) throw error;
-          campaignDbId = existingCampaign.id;
         } else {
           const { data, error } = await supabase
             .from("ads_campaigns")
-            .insert(campaignPayload)
+            .insert(payload)
             .select("id")
             .single();
 
@@ -365,139 +434,148 @@ export async function POST(request: NextRequest) {
             throw error || new Error("Campaign insert failed");
           }
 
-          campaignDbId = data.id;
+          dbId = data.id;
         }
 
+        campaignDbMap.set(String(campaign.id), dbId);
         campaignsSaved++;
-
-        // 2. Ad Sets
-        const adSets = await graphList(
-          `${encodeURIComponent(String(campaign.id))}/adsets?fields=id,name,status,daily_budget,lifetime_budget,targeting,optimization_goal,billing_event&limit=100`,
-          adsToken
-        );
-
-        for (const adSet of adSets) {
-          try {
-            const existingAdSet = await getExisting(
-              supabase,
-              "ads_ad_sets",
-              "external_adset_id",
-              String(adSet.id)
-            );
-
-            let adSetInsight: any = null;
-
-            try {
-              adSetInsight = await getInsights(
-                adSet.id,
-                adsToken,
-                datePreset
-              );
-            } catch (error: any) {
-              warnings.push(
-                `Ad Set Insights ${adSet.id}: ${error.message}`
-              );
-            }
-
-            const adSetPayload = {
-              campaign_id: campaignDbId,
-              external_adset_id: String(adSet.id),
-              adset_name: adSet.name || "Unnamed Ad Set",
-              status: adSet.status || "UNKNOWN",
-              daily_budget: getNumber(adSet.daily_budget) / 100,
-              lifetime_budget:
-                getNumber(adSet.lifetime_budget) / 100,
-              targeting: adSet.targeting || {},
-              optimization_goal: adSet.optimization_goal || null,
-              billing_event: adSet.billing_event || null,
-              ...metricsPayload(adSetInsight, existingAdSet),
-              updated_at: new Date().toISOString(),
-            };
-
-            const { error: adSetError } = await supabase
-              .from("ads_ad_sets")
-              .upsert(adSetPayload, {
-                onConflict: "external_adset_id",
-              });
-
-            if (adSetError) throw adSetError;
-
-            adSetsSaved++;
-
-            // 3. Ads
-            const ads = await graphList(
-              `${encodeURIComponent(String(adSet.id))}/ads?fields=id,name,status,creative{id,name,thumbnail_url}&limit=100`,
-              adsToken
-            );
-
-            for (const ad of ads) {
-              try {
-                const existingAd = await getExisting(
-                  supabase,
-                  "ads_ads",
-                  "external_ad_id",
-                  String(ad.id)
-                );
-
-                let adInsight: any = null;
-
-                try {
-                  adInsight = await getInsights(
-                    ad.id,
-                    adsToken,
-                    datePreset
-                  );
-                } catch (error: any) {
-                  warnings.push(
-                    `Ad Insights ${ad.id}: ${error.message}`
-                  );
-                }
-
-                const { data: savedAdSet } = await supabase
-                  .from("ads_ad_sets")
-                  .select("id")
-                  .eq("external_adset_id", String(adSet.id))
-                  .single();
-
-                const adPayload = {
-                  adset_id: savedAdSet?.id,
-                  external_ad_id: String(ad.id),
-                  ad_name: ad.name || "Unnamed Ad",
-                  status: ad.status || "UNKNOWN",
-                  creative_id: ad.creative?.id || null,
-                  creative_name: ad.creative?.name || null,
-                  creative_thumbnail_url:
-                    ad.creative?.thumbnail_url || null,
-                  ...metricsPayload(adInsight, existingAd),
-                  updated_at: new Date().toISOString(),
-                };
-
-                const { error: adError } = await supabase
-                  .from("ads_ads")
-                  .upsert(adPayload, {
-                    onConflict: "external_ad_id",
-                  });
-
-                if (adError) throw adError;
-
-                adsSaved++;
-              } catch (error: any) {
-                warnings.push(
-                  `Ad ${ad.id}: ${error?.message || "Save failed"}`
-                );
-              }
-            }
-          } catch (error: any) {
-            warnings.push(
-              `Ad Set ${adSet.id}: ${error?.message || "Save failed"}`
-            );
-          }
-        }
       } catch (error: any) {
         warnings.push(
-          `Campaign ${campaign.id}: ${error?.message || "Save failed"}`
+          `Campaign ${campaign.id}: ${error.message}`
         );
       }
+    }
+
+    // ==========================================
+    // 5. Save Ad Sets
+    // ==========================================
+
+    const adSetPayloads: any[] = [];
+
+    for (const adSet of adSets) {
+      try {
+        const existing: any = oldAdSetMap.get(
+          String(adSet.id)
+        );
+
+        const campaignDbId = campaignDbMap.get(
+          String(adSet.campaign_id)
+        );
+
+        if (!campaignDbId) {
+          warnings.push(
+            `Ad Set ${adSet.id}: Campaign mapping unavailable`
+          );
+          continue;
+        }
+
+        adSetPayloads.push({
+          campaign_id: campaignDbId,
+          external_adset_id: String(adSet.id),
+          adset_name: adSet.name || "Unnamed Ad Set",
+          status: adSet.status || "UNKNOWN",
+          daily_budget: num(adSet.daily_budget) / 100,
+          lifetime_budget: num(adSet.lifetime_budget) / 100,
+          targeting: adSet.targeting || {},
+          optimization_goal: adSet.optimization_goal || null,
+          billing_event: adSet.billing_event || null,
+          ...metricsPayload(
+            adSetMap.get(String(adSet.id)),
+            existing
+          ),
+          updated_at: new Date().toISOString(),
+        });
+      } catch (error: any) {
+        warnings.push(
+          `Ad Set ${adSet.id}: ${error.message}`
+        );
+      }
+    }
+
+    const adSetDbMap = new Map<string, string>();
+
+    if (adSetPayloads.length) {
+      const { data, error } = await supabase
+        .from("ads_ad_sets")
+        .upsert(adSetPayloads, {
+          onConflict: "external_adset_id",
+        })
+        .select("id,external_adset_id");
+
+      if (error) throw error;
+
+      for (const row of data || []) {
+        adSetDbMap.set(
+          String(row.external_adset_id),
+          row.id
+        );
+      }
+
+      adSetsSaved = adSetPayloads.length;
+    }
+
+    // Existing IDs may not be returned by some upsert configurations.
+    for (const adSet of adSets) {
+      if (!adSetDbMap.has(String(adSet.id))) {
+        const existing: any = oldAdSetMap.get(String(adSet.id));
+
+        if (existing?.id) {
+          adSetDbMap.set(String(adSet.id), existing.id);
+        }
+      }
+    }
+
+    // ==========================================
+    // 6. Save Ads
+    // ==========================================
+
+    const adPayloads: any[] = [];
+
+    for (const ad of ads) {
+      try {
+        const adSetDbId = adSetDbMap.get(
+          String(ad.adset_id)
+        );
+
+        if (!adSetDbId) {
+          warnings.push(
+            `Ad ${ad.id}: Ad Set mapping unavailable`
+          );
+          continue;
+        }
+
+        const existing: any = oldAdMap.get(String(ad.id));
+
+        adPayloads.push({
+          adset_id: adSetDbId,
+          external_ad_id: String(ad.id),
+          ad_name: ad.name || "Unnamed Ad",
+          status: ad.status || "UNKNOWN",
+          creative_id: ad.creative?.id || null,
+          creative_name: ad.creative?.name || null,
+          creative_thumbnail_url:
+            ad.creative?.thumbnail_url || null,
+          ...metricsPayload(
+            adMap.get(String(ad.id)),
+            existing
+          ),
+          updated_at: new Date().toISOString(),
+        });
+      } catch (error: any) {
+        warnings.push(`Ad ${ad.id}: ${error.message}`);
+      }
+    }
+
+    if (adPayloads.length) {
+      const { error } = await supabase
+        .from("ads_ads")
+        .upsert(adPayloads, {
+          onConflict: "external_ad_id",
+        });
+
+      if (error) throw error;
+
+      adsSaved = adPayloads.length;
     }
 
     return NextResponse.json({
@@ -505,9 +583,14 @@ export async function POST(request: NextRequest) {
       account_id: ACCOUNT_ID,
       date_preset: datePreset,
       campaignsFetched: campaigns.length,
+      adSetsFetched: adSets.length,
+      adsFetched: ads.length,
       campaignsSaved,
       adSetsSaved,
       adsSaved,
+      campaignInsightsFetched: campaignInsights.length,
+      adSetInsightsFetched: adSetInsights.length,
+      adInsightsFetched: adInsights.length,
       warnings: warnings.slice(0, 30),
       syncedAt: new Date().toISOString(),
     });
