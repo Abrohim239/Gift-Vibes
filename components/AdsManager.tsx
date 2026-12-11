@@ -96,6 +96,13 @@ const money = (n: number) =>
     maximumFractionDigits: 2,
   });
 
+// Meta Ad Account currency is USD. Keep manual business entries in BDT via money().
+const usd = (n: number) =>
+  "$" + Number(n || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
 const num = (n: number) =>
   Number(n || 0).toLocaleString("en-BD");
 
@@ -563,13 +570,13 @@ export default function AdsManager() {
 
   const metricCells = (item: any) => (
     <>
-      <td>{money(item.spend)}</td>
+      <td>{usd(item.spend)}</td>
       <td>{num(item.reach)}</td>
       <td>{num(item.impressions)}</td>
       <td>{num(item.clicks)}</td>
       <td>{Number(item.ctr || 0).toFixed(2)}%</td>
-      <td>{money(item.cpc)}</td>
-      <td>{money(item.cpm)}</td>
+      <td>{usd(item.cpc)}</td>
+      <td>{usd(item.cpm)}</td>
       <td>{Number(item.roas || 0).toFixed(2)}x</td>
     </>
   );
@@ -633,13 +640,13 @@ export default function AdsManager() {
       <div className="stats-grid">
         {stat(
           "Meta Ad Spend",
-          money(metaTotal.spend),
+          usd(metaTotal.spend),
           `${metaCampaigns.length} synced campaigns · selected sync range`,
           <TrendingUp size={18} />
         )}
         {stat(
           "Purchase Value",
-          money(metaTotal.purchaseValue),
+          usd(metaTotal.purchaseValue),
           "Meta purchase action value",
           <ShoppingBag size={18} />
         )}
@@ -658,13 +665,13 @@ export default function AdsManager() {
         {stat(
           "Meta Clicks",
           num(metaTotal.clicks),
-          `CTR ${metaTotal.ctr.toFixed(2)}% · CPC ${money(metaTotal.cpc)}`,
+          `CTR ${metaTotal.ctr.toFixed(2)}% · CPC ${usd(metaTotal.cpc)}`,
           <MousePointerClick size={18} />
         )}
         {stat(
           "Impressions & Reach",
           num(metaTotal.impressions),
-          `Reach ${num(metaTotal.reach)} · CPM ${money(metaTotal.cpm)}`,
+          `Reach ${num(metaTotal.reach)} · CPM ${usd(metaTotal.cpm)}`,
           <Megaphone size={18} />
         )}
         {stat(
@@ -681,7 +688,7 @@ export default function AdsManager() {
         )}
         {stat(
           "Cost Per Ads Order",
-          orderSourceTotals.adsOrders > 0 ? money(orderSourceTotals.costPerAdsOrder) : "—",
+          orderSourceTotals.adsOrders > 0 ? usd(orderSourceTotals.costPerAdsOrder) : "—",
           "Meta Ad Spend ÷ Ads Generated Orders",
           <TrendingUp size={18} />
         )}
@@ -699,7 +706,7 @@ export default function AdsManager() {
         )}
         {stat(
           "Cost Per Delivered Ads Order",
-          orderSourceTotals.deliveredAdsOrders > 0 ? money(orderSourceTotals.costPerDeliveredAdsOrder) : "—",
+          orderSourceTotals.deliveredAdsOrders > 0 ? usd(orderSourceTotals.costPerDeliveredAdsOrder) : "—",
           "Meta Ad Spend ÷ Delivered Ads Orders",
           <TrendingUp size={18} />
         )}
@@ -826,13 +833,13 @@ export default function AdsManager() {
                     <tr key={s.id}>
                       <td><b>{s.adset_name}</b></td>
                       <td><span className="pill">{s.status}</span></td>
-                      <td>{money(s.spend)}</td>
+                      <td>{usd(s.spend)}</td>
                       <td>{num(s.reach)}</td>
                       <td>{num(s.impressions)}</td>
                       <td>{num(s.clicks)}</td>
                       <td>{Number(s.ctr || 0).toFixed(2)}%</td>
-                      <td>{money(s.cpc)}</td>
-                      <td>{money(s.cpm)}</td>
+                      <td>{usd(s.cpc)}</td>
+                      <td>{usd(s.cpm)}</td>
                       <td>{num(s.results)}</td>
                       <td>{Number(s.roas || 0).toFixed(2)}x</td>
                     </tr>
@@ -869,13 +876,13 @@ export default function AdsManager() {
                     <tr key={a.id}>
                       <td><b>{a.ad_name}</b></td>
                       <td><span className="pill">{a.status}</span></td>
-                      <td>{money(a.spend)}</td>
+                      <td>{usd(a.spend)}</td>
                       <td>{num(a.reach)}</td>
                       <td>{num(a.impressions)}</td>
                       <td>{num(a.clicks)}</td>
                       <td>{Number(a.ctr || 0).toFixed(2)}%</td>
-                      <td>{money(a.cpc)}</td>
-                      <td>{money(a.cpm)}</td>
+                      <td>{usd(a.cpc)}</td>
+                      <td>{usd(a.cpm)}</td>
                       <td>{num(a.results)}</td>
                       <td>{Number(a.roas || 0).toFixed(2)}x</td>
                     </tr>
