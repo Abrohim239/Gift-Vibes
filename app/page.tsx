@@ -20,7 +20,7 @@ type Product = {
   stock_quantity: number; low_stock_limit: number; active: boolean;
 };
 type Order = {
-  id: string; order_number: number; customer_name: string; order_date: string;
+  id: string; order_number: number; customer_name: string; customer_address?: string | null; order_date: string;
   status: string; order_source?: string; delivery_charge: number; cod_charge: number;
   discount: number; amount_paid: number; return_courier_loss?: number; stock_deducted?: boolean;
 };
@@ -41,7 +41,7 @@ const currentMonth = () => today().slice(0, 7);
 const initialForm = () => ({
   name: "", sku: "", purchase_price: "0", sale_price: "0",
   packaging_cost: "0", other_unit_cost: "0", stock_quantity: "0",
-  low_stock_limit: "5", customer_name: "", order_date: today(),
+  low_stock_limit: "5", customer_name: "", customer_address: "", order_date: today(),
   status: "pending", order_source: "organic", delivery_charge: "0", cod_charge: "0",
   discount: "0", amount_paid: "0", return_courier_loss: "0", product_id: "", quantity: "1",
   category: "Facebook Ads", expense_date: today(), description: "", amount: ""
@@ -379,7 +379,7 @@ export default function Home() {
         return;
       }
       const orderPayload = {
-        customer_name: String(form.customer_name ?? "").trim(), order_date: form.order_date,
+        customer_name: String(form.customer_name ?? "").trim(), customer_address: String(form.customer_address ?? "").trim() || null, order_date: form.order_date,
         status: form.status, order_source: form.order_source || "organic", delivery_charge: Number(form.delivery_charge || 0),
         cod_charge: Number(form.cod_charge || 0), discount: Number(form.discount || 0),
         amount_paid: Number(form.amount_paid || 0),
@@ -485,7 +485,7 @@ export default function Home() {
     else if (type === "expense") setForm({ ...initialForm(), ...record,
       amount: String(record.amount ?? 0), description: record.description || "" });
     else {
-      setForm({ ...initialForm(), ...record, customer_name: record.customer_name || "", order_source: record.order_source || "organic",
+      setForm({ ...initialForm(), ...record, customer_name: record.customer_name || "", customer_address: record.customer_address || "", order_source: record.order_source || "organic",
         delivery_charge: String(record.delivery_charge ?? 0), cod_charge: String(record.cod_charge ?? 0),
         discount: String(record.discount ?? 0), amount_paid: String(record.amount_paid ?? 0), return_courier_loss: String(record.return_courier_loss ?? 0) });
       const existing = items.filter(it => it.order_id === record.id);
@@ -516,7 +516,7 @@ export default function Home() {
       tab === "Products & Stock"
         ? products.map(p => [p.name, p.sku || "", p.stock_quantity, p.purchase_price])
         : tab === "Orders"
-          ? orders.map(o => [o.order_number, o.customer_name, o.order_date, o.status, o.order_source || "organic", o.amount_paid])
+          ? orders.map(o => [o.order_number, o.customer_name, o.customer_address || "", o.order_date, o.status, o.order_source || "organic", o.amount_paid])
           : expenses.map(e => [e.expense_date, e.category, e.description || "", e.amount]);
 
     const header =
@@ -804,6 +804,7 @@ export default function Home() {
                 {tab === "Orders" && (
                   <div className="form-grid">
                     <Field label="Customer name *" value={form.customer_name} onChange={v => setForm({ ...form, customer_name: v })} required />
+                    <label className="field" style={{ gridColumn: "1 / -1" }}><span>Customer Address</span><textarea rows={3} value={form.customer_address || ""} onChange={e => setForm({ ...form, customer_address: e.target.value })} placeholder="বাসা/রোড, এলাকা, থানা, জেলা লিখুন" style={{ width: "100%", resize: "vertical" }} /></label>
                     <Field label="Order date" type="date" value={form.order_date} onChange={v => setForm({ ...form, order_date: v })} />
                      <label className="field"><span>Order Source *</span>
                        <select value={form.order_source || "organic"} onChange={e => setForm({ ...form, order_source: e.target.value })}>
@@ -1013,12 +1014,12 @@ function OrdersTable({ orders, itemTotals, changeStatus, editRecord, deleteRecor
   deleteRecord: (type: "product" | "order" | "expense", id: string) => void;
 }) {
   return <div className="table-scroll">
-    <table><thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Order Source</th><th>Order Total</th><th>Profit / Loss</th><th>Status</th><th>Paid</th><th>Actions</th></tr></thead>
+    <table><thead><tr><th>Order</th><th>Customer / Address</th><th>Date</th><th>Order Source</th><th>Order Total</th><th>Profit / Loss</th><th>Status</th><th>Paid</th><th>Actions</th></tr></thead>
       <tbody>{orders.map(o => {
         const totals = itemTotals[o.id] || { revenue: 0, cost: 0 };
         const profit = o.status === "returned" ? -Number(o.return_courier_loss || 0) : totals.revenue - totals.cost - Number(o.discount || 0) - Number(o.delivery_charge || 0) - Number(o.cod_charge || 0);
         return <tr key={o.id}>
-          <td><b>#{o.order_number}</b></td><td>{o.customer_name}</td><td>{o.order_date}</td>
+          <td><b>#{o.order_number}</b></td><td><b>{o.customer_name}</b>{o.customer_address && <small style={{ display: "block", maxWidth: 240, whiteSpace: "normal", color: "#64748b", marginTop: 4 }}>{o.customer_address}</small>}</td><td>{o.order_date}</td>
           <td><span className="pill">{(o.order_source || "organic") === "ads" ? "Ads Generated Order" : "Organic Order"}</span></td>
           <td><b>{money(totals.revenue)}</b></td>
           <td><b style={{ color: profit < 0 ? "#dc2626" : "#15803d" }}>{profit < 0 ? "ক্ষতি " : "লাভ "}{money(Math.abs(profit))}</b></td>
